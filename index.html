@@ -1158,13 +1158,24 @@ function parts(x) {
   return PARTS.map((n, i) => { const q = Q.slice(i * 30, i * 30 + 30); return [n, q.filter(q => x.g.st[q.id] === 'right').length, q.filter(q => x.g.st[q.id] !== 'nokey').length]; });
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-function listen(input, btn, msg) { // nói tên tệp
+let rec = null; // phiên nghe đang mở; iPhone không cho mở phiên mới khi phiên cũ chưa đóng hẳn
+const hush = () => { if (rec) { const s = rec; rec = null; try { s.abort(); } catch { } } };
+function listen(input, btn, msg) { // nói tên tệp; chạm lần nữa để xong sớm
+  if (rec) { try { rec.stop(); } catch { } return; }
   let s; try { s = new SR(); } catch { msg.textContent = 'Máy này không cho dùng micro ở đây. Hãy bấm micro trên bàn phím.'; return; }
-  s.lang = 'vi-VN'; s.interimResults = false; const old = btn.textContent; btn.textContent = 'Đang nghe…'; btn.disabled = true; msg.textContent = '';
-  s.onresult = e => { input.value = clean(e.results[0][0].transcript); input.dispatchEvent(new Event('change', { bubbles: true })); };
-  s.onerror = e => { msg.textContent = e.error === 'no-speech' ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : 'Không dùng được micro ở đây. Hãy chạm vào ô tên rồi bấm micro trên bàn phím.'; };
-  s.onend = () => { btn.textContent = old; btn.disabled = false; };
-  try { s.start(); } catch { s.onend(); }
+  s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; rec = s; const old = btn.textContent; let text = '', timer, done = false; btn.textContent = 'Xong'; msg.textContent = 'Đang nghe…';
+  const finish = () => { // ghi tên và đóng hẳn phiên nghe, không chờ máy tự ngắt
+    if (done) return; done = true; clearTimeout(timer); try { s.abort(); } catch { } if (rec === s) rec = null;
+    if (btn.isConnected) btn.textContent = old; if (msg.isConnected && msg.textContent === 'Đang nghe…') msg.textContent = '';
+    if (text && input.isConnected) { input.value = clean(text); input.dispatchEvent(new Event('change', { bubbles: true })); }
+  };
+  s.onresult = e => { // chữ hiện ngay khi đang nói; ngừng nói hơn một giây là chốt
+    text = [...e.results].map(r => r[0].transcript).join(' '); if (input.isConnected) input.value = text; clearTimeout(timer);
+    if (e.results[e.results.length - 1].isFinal) finish(); else timer = setTimeout(finish, 1100);
+  };
+  s.onerror = e => { if (!text && e.error !== 'aborted' && msg.isConnected) msg.textContent = e.error === 'no-speech' ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : 'Không dùng được micro ở đây. Hãy chạm vào ô tên rồi bấm micro trên bàn phím.'; finish(); };
+  s.onend = finish;
+  try { s.start(); } catch { finish(); }
 }
 async function card(x) { // ảnh bài làm đã nắn thẳng, khoanh đúng sai, phía trên là dải điểm
   const t = T(), r = x.r, blob = await get('img:' + r.id), B = 176, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = t.W; c.height = t.H + B;
@@ -1243,9 +1254,9 @@ $('cham').addEventListener('drop', ev => { $('drop').classList.remove('over'); g
 let canLive = window === parent && !!navigator.mediaDevices?.getUserMedia, stream = null, shotId = null;
 const panel = p => { $('shot').hidden = !p; $('live').hidden = p !== 'live'; $('res').hidden = p !== 'res'; document.body.classList.toggle('shooting', !!p); };
 const stopCam = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; $('vid').srcObject = null; };
-const closeShot = () => { stopCam(); panel(null); };
+const closeShot = () => { hush(); stopCam(); panel(null); };
 async function live() {
-  panel('live');
+  hush(); panel('live');
   try {
     if (!stream?.getVideoTracks().some(t => t.readyState === 'live')) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
@@ -1258,6 +1269,7 @@ async function live() {
 const nextBtn = text => canLive ? `<button class="next" id="rNext">${text}</button>` : `<label class="file next">${text}<input type="file" id="rCam" accept="image/jpeg,image/png,image/webp" capture="environment"></label>`;
 /* Màn kết quả của bài vừa chấm: điểm, ảnh bài làm đã khoanh đúng sai, tên tệp */
 async function showRes() {
+  hush();
   const R = $('res'), x = rows.find(y => y.r.id === shotId); if (!x) return;
   const cut = a => a.slice(0, 24).join(', ') + (a.length > 24 ? ` và ${a.length - 24} câu nữa` : ''), P = parts(x);
   R.className = x.g.score == null ? 'calm has' : 'has';
