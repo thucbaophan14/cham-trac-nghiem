@@ -93,7 +93,7 @@ dialog{border:2px solid var(--ink);border-radius:14px;background:var(--paper);co
     <h2>Nhập nhanh</h2>
     <label for="paste">Dán đáp án</label><textarea id="paste" rows="4" placeholder="ABCDDCBA…  hoặc  1A 2B 3C  hoặc hai cột từ Excel"></textarea>
     <p class="hint" id="pasteHint"></p>
-    <div class="bar"><button id="pasteGo" class="primary">Điền vào bảng</button><label class="file">Chụp phiếu đã tô đáp án<input type="file" id="keyFile" accept="image/jpeg,image/png,image/webp"></label><button id="keyClear">Xóa đáp án</button></div>
+    <div class="bar"><button id="pasteGo" class="primary">Lưu đáp án</button><label class="file">Chụp phiếu đã tô đáp án<input type="file" id="keyFile" accept="image/jpeg,image/png,image/webp"></label><button id="keyClear">Xóa đáp án</button></div>
     <p id="keyMsg" class="msg" role="status"></p>
     <h2>Cách tính điểm</h2><div class="bar" id="score"></div><p class="hint" id="scoreHint"></p>
     <h2>Kỳ thi</h2><div class="bar"><button id="examNew">Tạo kỳ thi mới</button><button id="examEdit">Đổi tên</button><button id="examDel">Xóa</button></div>
@@ -1042,13 +1042,16 @@ function parseKey(text, Q) {
     const id = (p === 'N' ? 'N' : 'Đ') + n, q = by.get(id); if (!q) return m;
     out[id] = q.type === 'tf' ? v.replace(/D/g, 'Đ').slice(0, q.groups.length) : v.replace('.', ','); return '';
   });
-  if (/\d/.test(text)) { for (const m of text.matchAll(/(\d+)\s*[.:)\-]?\s*([A-J]+)/g)) { const q = by.get(String(+m[1])); if (q && [...m[2]].every(c => q.opts.includes(c))) out[q.id] = [...new Set(m[2])].sort().join(''); } }
-  else [...text.replace(/[^A-J]/g, '')].forEach((c, i) => { if (ch[i] && ch[i].opts.includes(c)) out[ch[i].id] = c; });
+  // có đánh số câu ("1A 2B", "Câu 1: A"): điền theo số. Không thì lấy các cụm chữ A B C D nối lại, bỏ qua chữ khác như "Mã đề 101:"
+  const num = [...text.matchAll(/(\d+)\s*[.:)\-]?\s*([A-J]{1,3})(?![A-ZÀ-Ỹ])/g)];
+  if (num.length >= 2) { for (const m of num) { const q = by.get(String(+m[1])); if (q && [...m[2]].every(c => q.opts.includes(c))) out[q.id] = [...new Set(m[2])].sort().join(''); } }
+  else [...text.split(/[^A-ZÀ-Ỹ]+/).filter(w => /^[A-J]+$/.test(w)).join('')].forEach((c, i) => { if (ch[i] && ch[i].opts.includes(c)) out[ch[i].id] = c; });
   return out;
 }
+$('paste').addEventListener('paste', () => setTimeout(() => $('pasteGo').click(), 50)); // dán xong là lưu luôn
 $('pasteGo').onclick = () => {
   const r = parseKey($('paste').value, OMR.questions(T()).list), n = Object.keys(r).length; Object.assign(E().keys[code], r);
-  $('keyMsg').textContent = n ? `Đã điền ${n} câu.` : 'Không đọc được đáp án nào trong phần vừa dán.'; if (n) $('paste').value = ''; save(); draw();
+  $('keyMsg').className = n ? 'msg' : 'msg bad'; $('keyMsg').textContent = n ? `Đã lưu ${n} câu vào “${codeName(code)}”. Xem lại ở bảng bên dưới.` : $('paste').value.trim() ? 'Chưa đọc được đáp án nào. Hãy dán dạng ABCD… hoặc 1A 2B 3C.' : 'Hãy dán đáp án vào ô trên rồi bấm Lưu đáp án.'; if (n) $('paste').value = ''; save(); draw();
 };
 $('keyClear').onclick = async () => { if (await ask(`Xóa toàn bộ đáp án của “${codeName(code)}”?`)) { E().keys[code] = {}; save(); draw(); } };
 $('keyFile').onchange = async ev => {
