@@ -1164,13 +1164,14 @@ const hush = () => rec?.kill();
 // nên phiên nào tắt sớm mà chưa nghe được gì thì tự mở lại, tối đa hai lần.
 function listen(input, btn, msg, n = 0, old = btn.textContent) {
   if (rec && !n) return rec.end(true);
+  if (typeof stopCam === 'function') stopCam(); // iPhone báo audio-capture khi máy ảnh còn giữ phiên thu; chụp bài tiếp thì máy ảnh tự mở lại
   let s; try { s = new SR(); } catch { msg.textContent = 'Máy này không cho dùng micro ở đây. Hãy bấm micro trên bàn phím.'; return; }
   s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; let text = '', timer, done = false, err = ''; const t0 = Date.now();
   btn.textContent = 'Xong'; msg.textContent = 'Đang nghe…';
   const close = () => { done = true; clearTimeout(timer); s.onresult = s.onerror = s.onend = null; try { text ? s.stop() : s.abort(); } catch { } };
   const finish = manual => {
     if (done) return; close();
-    if (!text && !manual && n < 2 && err !== 'no-speech' && Date.now() - t0 < 2500 && btn.isConnected) { setTimeout(() => { if (rec === me) listen(input, btn, msg, n + 1, old); }, 400); return; }
+    if (!text && !manual && n < 3 && btn.isConnected && (err === 'audio-capture' || err !== 'no-speech' && Date.now() - t0 < 2500)) { setTimeout(() => { if (rec === me) listen(input, btn, msg, n + 1, old); }, err === 'audio-capture' ? 700 : 400); return; }
     if (rec === me) rec = null; if (btn.isConnected) btn.textContent = old;
     if (msg.isConnected) msg.textContent = text || manual ? '' : err === 'no-speech' || !err ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : `Không dùng được micro ở đây (${err}). Hãy chạm vào ô tên rồi bấm micro trên bàn phím.`;
     if (text && input.isConnected) { input.value = clean(text); input.dispatchEvent(new Event('change', { bubbles: true })); }
