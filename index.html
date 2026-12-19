@@ -778,8 +778,10 @@ function readUpright(img, t) {
 }
 
 /* Chọn ô trong một nhóm: sel = các vị trí được tô */
-function pick(v, T) {
+function pick(v, T, soft) {
   const o = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]), on = o.filter(x => x[0] >= T), s = o[1] ? o[1][0] : 0;
+  // Chì bị đèn làm loá thì nhạt hẳn đi: ô dưới ngưỡng nhưng nổi rõ so với các ô còn lại của câu vẫn tính là đã tô
+  if (soft && !on.length && o[0][0] >= Math.max(.07, T * .3) && s < o[0][0] * .45) return { sel: [o[0][1]], flag: o[0][0] < T * .5 ? 'faint' : null };
   if (!on.length) return { sel: [], flag: o[0][0] > Math.max(.1, T * .55) ? 'faint' : 'blank' };
   if (on.length === 1) return { sel: [o[0][1]], flag: s > T * .75 && s > o[0][0] * .5 ? 'erased' : null };
   if (s < o[0][0] * .55) return { sel: [o[0][1]], flag: 'erased' };
@@ -807,19 +809,19 @@ function questions(t) {
 /* Đáp án đọc được. fix: {chỉ số ô: true/false} là phần người dùng sửa tay */
 function answersOf(t, read, fix = {}) {
   const Q = questions(t), out = { ans: {}, flag: {}, on: new Set() };
-  const group = g => {
-    const touched = g.some(i => i in fix), p = touched ? { sel: [], flag: null } : pick(g.map(i => read.val[i]), read.T);
-    if (touched) { const q = pick(g.map(i => read.val[i]), read.T); g.forEach((c, i) => { if (c in fix ? fix[c] : q.sel.includes(i)) p.sel.push(i); }); p.flag = p.sel.length > 1 ? 'multi' : p.sel.length ? null : 'blank'; }
+  const group = (g, soft) => {
+    const T = read.T, touched = g.some(i => i in fix), p = touched ? { sel: [], flag: null } : pick(g.map(i => read.val[i]), T, soft);
+    if (touched) { const q = pick(g.map(i => read.val[i]), T, soft); g.forEach((c, i) => { if (c in fix ? fix[c] : q.sel.includes(i)) p.sel.push(i); }); p.flag = p.sel.length > 1 ? 'multi' : p.sel.length ? null : 'blank'; }
     p.sel.forEach(i => out.on.add(g[i])); return p;
   };
   for (const q of Q.list) {
-    const ps = q.groups.map(group);
+    const ps = q.groups.map(g => group(g, q.type === 'choice'));
     if (q.type === 'choice') { out.ans[q.id] = ps[0].sel.map(i => q.opts[i]).join(''); out.flag[q.id] = ps[0].flag; }
     else if (q.type === 'tf') { out.ans[q.id] = ps.map(p => p.sel.length === 1 ? q.opts[p.sel[0]] : p.sel.length ? '*' : '-').join(''); out.flag[q.id] = ps.map(p => p.flag).find(f => f && f !== 'blank') || (ps.every(p => p.flag === 'blank') ? 'blank' : null); if (/^-+$/.test(out.ans[q.id])) out.ans[q.id] = ''; }
     else { out.ans[q.id] = ps.map(p => p.sel.length === 1 ? q.opts[p.sel[0]] : p.sel.length ? '*' : '').join(''); out.flag[q.id] = ps.map(p => p.flag).find(f => f && f !== 'blank') || (out.ans[q.id] ? null : 'blank'); }
   }
   for (const k of ['sbd', 'code']) if (Q[k]) {
-    const ps = Q[k].groups.map(group); out[k] = ps.map(p => p.sel.length === 1 ? Q[k].opts[p.sel[0]] : p.sel.length ? '*' : '_').join('').replace(/_+$/, '');
+    const ps = Q[k].groups.map(g => group(g)); out[k] = ps.map(p => p.sel.length === 1 ? Q[k].opts[p.sel[0]] : p.sel.length ? '*' : '_').join('').replace(/_+$/, '');
     out[k + 'None'] = ps.every(p => p.flag === 'blank'); out[k + 'Bad'] = !out[k] || read.id < .72 || /[_*]/.test(out[k]) || ps.some(p => p.flag && p.flag !== 'blank');
   }
   return out;
