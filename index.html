@@ -1149,8 +1149,8 @@ $('board').onchange = ev => {
 };
 
 /* ---------- tên tệp, điểm từng phần, ảnh bài chấm ---------- */
-const clean = s => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').replace(/[.\s]+$/, '').trim().slice(0, 80);
-const nameOf = x => x.r.name || x.a.sbd && !/[_*]/.test(x.a.sbd) && x.a.sbd || 'bai-' + (E().res.indexOf(x.r) + 1);
+const clean = s => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').replace(/[.\s]+$/, '').trim().slice(0, 80).replace(/(^|[\s\-_(])(\p{Ll})/gu, (m, a, b) => a + b.toLocaleUpperCase('vi'));
+const nameOf = x => clean(x.r.name) || x.a.sbd && !/[_*]/.test(x.a.sbd) && x.a.sbd || 'Bài ' + (E().res.indexOf(x.r) + 1);
 // phiếu 120 câu: 4 phần, mỗi phần 30 câu theo thứ tự. Trả về [tên, số câu đúng, số câu có đáp án]
 const PARTS = ['TV', 'TA', 'Toán', 'TDKH'];
 function parts(x) {
@@ -1158,24 +1158,31 @@ function parts(x) {
   return PARTS.map((n, i) => { const q = Q.slice(i * 30, i * 30 + 30); return [n, q.filter(q => x.g.st[q.id] === 'right').length, q.filter(q => x.g.st[q.id] !== 'nokey').length]; });
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null; // phiên nghe đang mở; iPhone không cho mở phiên mới khi phiên cũ chưa đóng hẳn
-const hush = () => { if (rec) { const s = rec; rec = null; try { s.abort(); } catch { } } };
-function listen(input, btn, msg) { // nói tên tệp; chạm lần nữa để xong sớm
-  if (rec) { try { rec.stop(); } catch { } return; }
+let rec = null; // phiên nghe đang mở
+const hush = () => rec?.kill();
+// Nói tên tệp; chạm lần nữa để xong sớm. iPhone hay làm hỏng phiên nghe ngay sau một phiên khác (tắt liền, không ra chữ),
+// nên phiên nào tắt sớm mà chưa nghe được gì thì tự mở lại, tối đa hai lần.
+function listen(input, btn, msg, n = 0, old = btn.textContent) {
+  if (rec && !n) return rec.end(true);
   let s; try { s = new SR(); } catch { msg.textContent = 'Máy này không cho dùng micro ở đây. Hãy bấm micro trên bàn phím.'; return; }
-  s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; rec = s; const old = btn.textContent; let text = '', timer, done = false; btn.textContent = 'Xong'; msg.textContent = 'Đang nghe…';
-  const finish = () => { // ghi tên và đóng hẳn phiên nghe, không chờ máy tự ngắt
-    if (done) return; done = true; clearTimeout(timer); try { s.abort(); } catch { } if (rec === s) rec = null;
-    if (btn.isConnected) btn.textContent = old; if (msg.isConnected && msg.textContent === 'Đang nghe…') msg.textContent = '';
+  s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; let text = '', timer, done = false, err = ''; const t0 = Date.now();
+  btn.textContent = 'Xong'; msg.textContent = 'Đang nghe…';
+  const close = () => { done = true; clearTimeout(timer); s.onresult = s.onerror = s.onend = null; try { text ? s.stop() : s.abort(); } catch { } };
+  const finish = manual => {
+    if (done) return; close();
+    if (!text && !manual && n < 2 && err !== 'no-speech' && Date.now() - t0 < 2500 && btn.isConnected) { setTimeout(() => { if (rec === me) listen(input, btn, msg, n + 1, old); }, 400); return; }
+    if (rec === me) rec = null; if (btn.isConnected) btn.textContent = old;
+    if (msg.isConnected) msg.textContent = text || manual ? '' : err === 'no-speech' || !err ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : `Không dùng được micro ở đây (${err}). Hãy chạm vào ô tên rồi bấm micro trên bàn phím.`;
     if (text && input.isConnected) { input.value = clean(text); input.dispatchEvent(new Event('change', { bubbles: true })); }
   };
+  const me = rec = { end: finish, kill: () => { close(); if (rec === me) rec = null; } };
   s.onresult = e => { // chữ hiện ngay khi đang nói; ngừng nói hơn một giây là chốt
-    text = [...e.results].map(r => r[0].transcript).join(' '); if (input.isConnected) input.value = text; clearTimeout(timer);
+    text = [...e.results].map(r => r[0].transcript).join(' '); if (input.isConnected) input.value = clean(text); clearTimeout(timer);
     if (e.results[e.results.length - 1].isFinal) finish(); else timer = setTimeout(finish, 1100);
   };
-  s.onerror = e => { if (!text && e.error !== 'aborted' && msg.isConnected) msg.textContent = e.error === 'no-speech' ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : 'Không dùng được micro ở đây. Hãy chạm vào ô tên rồi bấm micro trên bàn phím.'; finish(); };
-  s.onend = finish;
-  try { s.start(); } catch { finish(); }
+  s.onerror = e => { err = e.error || 'lỗi'; finish(); };
+  s.onend = () => finish();
+  try { s.start(); } catch (e) { err = e.name || 'lỗi'; finish(); }
 }
 async function card(x) { // ảnh bài làm đã nắn thẳng, khoanh đúng sai, phía trên là dải điểm
   const t = T(), r = x.r, blob = await get('img:' + r.id), B = 176, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = t.W; c.height = t.H + B;
