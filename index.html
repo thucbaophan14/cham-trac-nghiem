@@ -1193,9 +1193,9 @@ async function card(x) { // ảnh bài làm đã nắn thẳng, khoanh đúng sa
   const ring = (i, col, dash) => { g.beginPath(); g.setLineDash(dash ? [5, 4] : []); g.strokeStyle = col; g.lineWidth = 3.5; g.arc(r.pos[i][0], r.pos[i][1] + B, size[i] + 3, 0, 7); g.stroke(); };
   for (const q of Q.list) q.groups.forEach((gr, gi) => gr.forEach((i, oi) => {
     const k = key[q.id], good = k && (q.type === 'choice' ? k.includes(q.opts[oi]) : q.type === 'tf' ? k[gi] === q.opts[oi] : x.g.st[q.id] === 'right');
-    if (x.a.on.has(i)) ring(i, !k ? '#2864D2' : good ? '#0B7A3E' : '#e01b22'); else if (good && q.type !== 'num') ring(i, '#0B7A3E', 1);
+    if (x.a.on.has(i)) ring(i, !k ? '#6b7080' : good ? '#0B7A3E' : '#e01b22'); else if (good && q.type !== 'num') ring(i, '#2864D2');
   }));
-  for (const k of ['sbd', 'code']) Q[k]?.groups.flat().forEach(i => { if (x.a.on.has(i)) ring(i, '#2864D2'); });
+  for (const k of ['sbd', 'code']) Q[k]?.groups.flat().forEach(i => { if (x.a.on.has(i)) ring(i, '#6b7080'); });
   g.setLineDash([]); g.fillStyle = '#000'; g.fillRect(0, B - 4, t.W, 4); g.textBaseline = 'alphabetic';
   const F = (w, s) => { g.font = `${w} ${s}px Lexend, system-ui, sans-serif`; }, P = parts(x), info = [x.a.sbd && 'SBD ' + x.a.sbd, x.a.code && 'Mã đề ' + x.a.code, x.g.count && `Đúng ${x.g.right}/${x.g.count}`].filter(Boolean).join('  ·  ');
   F(400, 26); g.textAlign = 'right'; g.fillText(info, t.W - 28, 52); const left = t.W - 56 - g.measureText(info).width;
@@ -1325,9 +1325,9 @@ async function drawDetail() {
   const ring = (i, c, dash) => `<circle cx="${r.pos[i][0]}" cy="${r.pos[i][1]}" r="${size[i] + 3}" stroke="${c}"${dash ? ' stroke-dasharray="5 4"' : ''}/>`; let s = '';
   for (const q of Q.list) q.groups.forEach((g, gi) => g.forEach((i, oi) => {
     const k = key[q.id], good = k && (q.type === 'choice' ? k.includes(q.opts[oi]) : q.type === 'tf' ? k[gi] === q.opts[oi] : x.g.st[q.id] === 'right');
-    if (x.a.on.has(i)) s += ring(i, !k ? '#2864D2' : good ? '#0B7A3E' : '#e01b22'); else if (good && q.type !== 'num') s += ring(i, '#0B7A3E', 1);
+    if (x.a.on.has(i)) s += ring(i, !k ? '#6b7080' : good ? '#0B7A3E' : '#e01b22'); else if (good && q.type !== 'num') s += ring(i, '#2864D2');
   }));
-  for (const k of ['sbd', 'code']) Q[k]?.groups.flat().forEach(i => { if (x.a.on.has(i)) s += ring(i, '#2864D2'); });
+  for (const k of ['sbd', 'code']) Q[k]?.groups.flat().forEach(i => { if (x.a.on.has(i)) s += ring(i, '#6b7080'); });
   const sel = Q.list.find(q => q.id === qSel);
   if (sel) { const P = sel.groups.flat().map(i => r.pos[i]), X = P.map(p => p[0]), Y = P.map(p => p[1]), m = 20; s += `<rect x="${Math.min(...X) - m}" y="${Math.min(...Y) - m}" width="${Math.max(...X) - Math.min(...X) + 2 * m}" height="${Math.max(...Y) - Math.min(...Y) + 2 * m}" rx="8" stroke="#000" stroke-width="4"/>`; }
   const at = rows.findIndex(y => y.r.id === open), flagged = q => FLAG[x.a.flag[q.id]] && !r.ok;
@@ -1336,7 +1336,7 @@ async function drawDetail() {
   <div class="two"><div class="sheet"><div style="width:${zoom * 100}%;aspect-ratio:${t.W}/${t.H}">${u ? `<img src="${u}" alt="Bài làm đã nắn thẳng">` : ''}<svg viewBox="0 0 ${t.W} ${t.H}" fill="none" stroke-width="3.5">${s}</svg></div></div>
   <div><div class="big"><div><strong>${x.g.score == null ? 'Chưa có' : num(x.g.score)}</strong>điểm</div><div><strong>${x.g.right}/${x.g.count}</strong>câu đúng</div><div><strong>${x.blank}</strong>bỏ trống</div></div>
   <div class="bar"><label>SBD <input id="dSbd" size="8" value="${esc(x.a.sbd || '')}"></label><label>Mã đề <input id="dCode" size="5" value="${esc(x.a.code || '')}"></label><label>Tên tệp <input id="dName" size="12" value="${esc(nameOf(x))}"></label>${SR ? '<button id="dMic">Nói tên</button>' : ''}<button id="dSave">Tải ảnh này</button></div><p class="hint" id="dMsg"></p>
-  <p class="hint">Chấm theo: ${x.use ? esc(codeName(x.use)) : 'chưa có đáp án phù hợp'}. Chạm vào ô trên ảnh để sửa ô đọc sai. Vòng đứt nét là đáp án đúng.</p>
+  <p class="hint">Chấm theo: ${x.use ? esc(codeName(x.use)) : 'chưa có đáp án phù hợp'}. Chạm vào ô trên ảnh để sửa ô đọc sai. Xanh lá: chọn đúng. Đỏ: chọn sai. Xanh dương: đáp án đúng của câu làm sai.</p>
   ${x.odd.length ? `<p class="msg">${x.odd.length} câu đọc chưa chắc${r.ok ? ', đã xem.' : ' (nền vàng). <button id="dOk">Đánh dấu đã xem</button>'}</p>` : ''}
   <div id="edit"${sel ? '' : ' hidden'}>${sel ? `<b>Câu ${sel.id}</b>${FLAG[x.a.flag[sel.id]] ? ', ' + FLAG[x.a.flag[sel.id]] : ''}${key[sel.id] ? ', đáp án ' + esc(key[sel.id]) : ''}${sel.groups.map((g, i) => `<div class="q">${sel.groups.length > 1 ? `<span>${sel.type === 'tf' ? abc[i] : 'Cột ' + (i + 1)}</span>` : ''}${g.map((c, o) => `<button class="o" data-cell="${c}" aria-pressed="${x.a.on.has(c)}">${sel.opts[o]}</button>`).join('')}</div>`).join('')}` : ''}</div>
   <div class="chips">${Q.list.map(q => `<button data-q="${q.id}" class="${x.g.st[q.id]}${flagged(q) ? ' flag' : ''}" aria-pressed="${q.id === qSel}">${q.id}<span>${esc(x.a.ans[q.id] || '–')}</span></button>`).join('')}</div></div></div>`;
