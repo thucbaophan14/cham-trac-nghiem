@@ -1160,7 +1160,7 @@ function parts(x) {
   return PARTS.map((n, i) => { const q = Q.slice(i * 30, i * 30 + 30); return [n, q.filter(q => x.g.st[q.id] === 'right').length, q.filter(q => x.g.st[q.id] !== 'nokey').length]; });
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null; // phiên nghe đang mở
+let rec = null, gone = Promise.resolve(); // phiên nghe đang mở; gone: phiên trước đã đóng hẳn chưa
 const hush = () => rec?.kill();
 // Nói tên tệp; chạm lần nữa để xong sớm. iPhone hay làm hỏng phiên nghe ngay sau một phiên khác (tắt liền, không ra chữ),
 // nên phiên nào tắt sớm mà chưa nghe được gì thì tự mở lại, tối đa hai lần.
@@ -1168,12 +1168,13 @@ function listen(input, btn, msg, n = 0, old = btn.textContent) {
   if (rec && !n) return rec.end(true);
   if (typeof stopCam === 'function') stopCam(); // iPhone báo audio-capture khi máy ảnh còn giữ phiên thu; chụp bài tiếp thì máy ảnh tự mở lại
   let s; try { s = new SR(); } catch { msg.textContent = 'Máy này không cho dùng micro ở đây. Hãy bấm micro trên bàn phím.'; return; }
-  s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; let text = '', timer, done = false, err = ''; const t0 = Date.now();
+  s.lang = 'vi-VN'; s.interimResults = true; s.continuous = false; let text = '', timer, done = false, err = '', t0 = Date.now(), over;
+  const prev = gone; gone = new Promise(r => over = r); s.addEventListener('end', over); // iPhone chỉ thu được khi phiên trước đã trả micro
   btn.textContent = 'Xong'; msg.textContent = 'Đang nghe…';
-  const close = () => { done = true; clearTimeout(timer); s.onresult = s.onerror = s.onend = null; try { text ? s.stop() : s.abort(); } catch { } };
+  const close = () => { done = true; clearTimeout(timer); s.onresult = s.onerror = s.onend = null; try { s.abort(); } catch { } setTimeout(over, 1200); };
   const finish = manual => {
     if (done) return; close();
-    if (!text && !manual && n < 3 && btn.isConnected && (err === 'audio-capture' || err !== 'no-speech' && Date.now() - t0 < 2500)) { setTimeout(() => { if (rec === me) listen(input, btn, msg, n + 1, old); }, err === 'audio-capture' ? 700 : 400); return; }
+    if (!text && !manual && n < 3 && btn.isConnected && (err === 'audio-capture' || err !== 'no-speech' && Date.now() - t0 < 2500)) { setTimeout(() => { if (rec === me) listen(input, btn, msg, n + 1, old); }, err === 'audio-capture' ? 700 + n * 600 : 400); return; }
     if (rec === me) rec = null; if (btn.isConnected) btn.textContent = old;
     if (msg.isConnected) msg.textContent = text || manual ? '' : err === 'no-speech' || !err ? 'Chưa nghe thấy gì, hãy bấm rồi nói lại.' : `Không dùng được micro ở đây (${err}). Hãy chạm vào ô tên rồi bấm micro trên bàn phím.`;
     if (text && input.isConnected) { input.value = clean(text); input.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -1185,7 +1186,7 @@ function listen(input, btn, msg, n = 0, old = btn.textContent) {
   };
   s.onerror = e => { err = e.error || 'lỗi'; finish(); };
   s.onend = () => finish();
-  try { s.start(); } catch (e) { err = e.name || 'lỗi'; finish(); }
+  prev.then(() => { if (done) return; t0 = Date.now(); try { s.start(); } catch (e) { err = e.name || 'lỗi'; finish(); } });
 }
 async function card(x) { // ảnh bài làm đã nắn thẳng, khoanh đúng sai, phía trên là dải điểm
   const t = T(), r = x.r, blob = await get('img:' + r.id), B = 176, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = t.W; c.height = t.H + B;
@@ -1268,6 +1269,7 @@ const closeShot = () => { hush(); stopCam(); panel(null); };
 async function live() {
   hush(); panel('live');
   try {
+    await gone;
     if (!stream?.getVideoTracks().some(t => t.readyState === 'live')) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
       if ($('live').hidden) return stopCam();
@@ -1279,7 +1281,7 @@ async function live() {
 const nextBtn = text => canLive ? `<button class="next" id="rNext">${text}</button>` : `<label class="file next">${text}<input type="file" id="rCam" accept="image/jpeg,image/png,image/webp" capture="environment"></label>`;
 /* Màn kết quả của bài vừa chấm: điểm, ảnh bài làm đã khoanh đúng sai, tên tệp */
 async function showRes() {
-  hush();
+  hush(); stopCam(); // tắt hẳn máy ảnh: iPhone không cho thu tiếng khi máy ảnh vừa mới nhả
   const R = $('res'), x = rows.find(y => y.r.id === shotId); if (!x) return;
   const cut = a => a.slice(0, 24).join(', ') + (a.length > 24 ? ` và ${a.length - 24} câu nữa` : ''), P = parts(x);
   R.className = x.g.score == null ? 'calm has' : 'has';
